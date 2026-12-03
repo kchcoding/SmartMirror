@@ -1,0 +1,3 @@
+# 개발/테스트용 (파이에는 설치 X)  →  pip install -r requirements-dev.txt
+-r requirements.txt
+pytest>=8.0

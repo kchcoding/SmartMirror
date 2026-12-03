@@ -1,4 +1,4 @@
-"""SQLite 저장소: 옷장(clothes)과 할 일(todos).
+"""SQLite 저장소: 옷장(clothes).
 
 복잡한 ORM 대신 표준 라이브러리 sqlite3만 사용해서 코드가 한눈에 보이게 했습니다.
 """
@@ -39,11 +39,6 @@ def init_db() -> None:
                 image      TEXT    NOT NULL,           -- 원본 사진 파일명
                 cutout     TEXT,                       -- 배경 제거한 PNG 파일명
                 created_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-            CREATE TABLE IF NOT EXISTS todos (
-                id   INTEGER PRIMARY KEY AUTOINCREMENT,
-                text TEXT    NOT NULL,
-                done INTEGER NOT NULL DEFAULT 0
             );
             """
         )
@@ -87,25 +82,3 @@ def delete_clothing(clothing_id: int) -> dict | None:
         with get_conn() as conn:
             conn.execute("DELETE FROM clothes WHERE id = ?", (clothing_id,))
     return item
-
-
-# ── 할 일 ──────────────────────────────────────────
-def list_todos() -> list[dict]:
-    with get_conn() as conn:
-        rows = conn.execute("SELECT * FROM todos ORDER BY done, id").fetchall()
-    return [{**dict(r), "done": bool(r["done"])} for r in rows]
-
-
-def add_todo(text: str) -> int:
-    with get_conn() as conn:
-        return conn.execute("INSERT INTO todos (text) VALUES (?)", (text,)).lastrowid
-
-
-def toggle_todo(todo_id: int) -> None:
-    with get_conn() as conn:
-        conn.execute("UPDATE todos SET done = 1 - done WHERE id = ?", (todo_id,))
-
-
-def delete_todo(todo_id: int) -> None:
-    with get_conn() as conn:
-        conn.execute("DELETE FROM todos WHERE id = ?", (todo_id,))

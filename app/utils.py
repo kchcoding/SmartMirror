@@ -1,4 +1,4 @@
-"""공용 도구들."""
+"""공용 도구들"""
 import datetime as dt
 import functools
 import logging

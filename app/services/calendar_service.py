@@ -13,7 +13,7 @@ from ..config import settings
 from ..utils import http, ttl_cache
 
 DEMO_EVENTS = [
-    {"title": "임베디드시스템 조 회의", "start": "14:00", "end": "15:00", "location": "S06-0604", "all_day": False},
+    {"title": "임베디드시스템 팀 회의", "start": "14:00", "end": "15:00", "location": "S06-0604", "all_day": False},
     {"title": "딥러닝 과제 제출", "start": "23:59", "end": "23:59", "location": "", "all_day": False},
 ]
 

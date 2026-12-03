@@ -35,7 +35,13 @@ def save_upload(name: str, category: str, color: str, warmth: int, waterproof: b
         log.warning("누끼 생성 실패, 원본 사용: %s", e)
         cutout = None
 
-    return add_clothing(name.strip(), category, color, max(1, min(5, warmth)), waterproof, original, cutout)
+    try:
+        return add_clothing(name.strip(), category, color, max(1, min(5, warmth)), waterproof, original, cutout)
+    except Exception:
+        for fname in (original, cutout):   # 저장 실패 시 파일이 남지 않게 정리
+            if fname:
+                (WARDROBE_DIR / fname).unlink(missing_ok=True)
+        raise
 
 
 def remove(clothing_id: int) -> bool:

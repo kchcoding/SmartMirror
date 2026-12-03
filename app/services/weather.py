@@ -1,4 +1,4 @@
-"""날씨 + 대기질. Open-Meteo 사용 (API 키 필요 없음, 무료).
+"""날씨 + 대기질. Open-Meteo 사용
 
 - 예보:   https://open-meteo.com/en/docs
 - 대기질: https://open-meteo.com/en/docs/air-quality-api
