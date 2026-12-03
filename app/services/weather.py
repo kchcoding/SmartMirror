@@ -3,10 +3,8 @@
 - 예보:   https://open-meteo.com/en/docs
 - 대기질: https://open-meteo.com/en/docs/air-quality-api
 """
-import httpx
-
 from ..config import settings
-from ..utils import ttl_cache
+from ..utils import http, ttl_cache
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -42,7 +40,7 @@ def get_weather() -> dict:
         "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code",
         "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
     }
-    resp = httpx.get(FORECAST_URL, params=params, timeout=10)
+    resp = http.get(FORECAST_URL, params=params)
     resp.raise_for_status()
     j = resp.json()
     cur, hourly, daily = j["current"], j["hourly"], j["daily"]
@@ -82,6 +80,10 @@ def get_weather() -> dict:
     }
 
 
+PM25_LIMITS = (15, 35, 75)   # 좋음 / 보통 / 나쁨 상한 (초과하면 매우나쁨)
+PM10_LIMITS = (30, 80, 150)
+
+
 def _grade(value, limits) -> str:
     """한국 환경부 기준 4단계 (좋음/보통/나쁨/매우나쁨)."""
     if value is None:
@@ -94,19 +96,20 @@ def _grade(value, limits) -> str:
 
 @ttl_cache(1800)  # 30분마다 갱신
 def get_air_quality() -> dict:
+    """초미세먼지(PM2.5)/미세먼지(PM10) 농도와 등급. (Open-Meteo 모델 추정값이라 실측과 조금 다를 수 있다)"""
     params = {
         "latitude": settings.latitude,
         "longitude": settings.longitude,
         "timezone": settings.timezone,
         "current": "pm10,pm2_5",
     }
-    resp = httpx.get(AIR_URL, params=params, timeout=10)
+    resp = http.get(AIR_URL, params=params)
     resp.raise_for_status()
     cur = resp.json()["current"]
     pm25, pm10 = cur.get("pm2_5"), cur.get("pm10")
     return {
         "pm25": pm25,
         "pm10": pm10,
-        "pm25_grade": _grade(pm25, (15, 35, 75)),
-        "pm10_grade": _grade(pm10, (30, 80, 150)),
+        "pm25_grade": _grade(pm25, PM25_LIMITS),
+        "pm10_grade": _grade(pm10, PM10_LIMITS),
     }

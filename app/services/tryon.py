@@ -6,7 +6,7 @@
   3) 그 좌표에 맞춰 옷 누끼 PNG 를 크기 조절해서 알파 블렌딩
   4) JPEG 로 인코딩해서 MJPEG 스트림(/api/tryon/stream)으로 송출
 
-한계(발표 때 솔직하게 말하는 게 좋아요): 옷을 '늘려 붙이는' 2D 합성이라 팔 움직임/주름/
+한계: 옷을 '늘려 붙이는' 2D 합성이라 팔 움직임/주름/
 입체감은 표현하지 못한다. 진짜 가상 피팅(diffusion 기반)은 라즈베리파이에서 불가능.
 """
 import threading
@@ -28,6 +28,7 @@ class TryOnEngine:
         self.error: str | None = None
         self.selection: dict[str, int] = {}
         self._jpeg: bytes | None = None
+        self._frame_no = 0          # 새 프레임이 만들어질 때마다 1씩 증가
         self._last_request = 0.0
         self._garments: dict[str, object] = {}
 
@@ -47,11 +48,13 @@ class TryOnEngine:
 
     def mjpeg(self):
         """브라우저 <img> 태그가 읽을 수 있는 multipart 스트림 생성기."""
+        sent = -1
         while True:
             self._last_request = time.time()  # '누가 보고 있다' 표시 → 아무도 안 보면 처리 중단
-            if self._jpeg:
+            if self._jpeg and self._frame_no != sent:   # 같은 프레임을 또 보내 대역폭을 낭비하지 않는다
+                sent = self._frame_no
                 yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + self._jpeg + b"\r\n"
-            time.sleep(0.06)
+            time.sleep(0.04)
 
     # ── 내부 루프 ──
     def _loop(self) -> None:
@@ -90,6 +93,7 @@ class TryOnEngine:
             ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
             if ok:
                 self._jpeg = buf.tobytes()
+                self._frame_no += 1
 
     # ── 합성 ──
     def _garment(self, category: str):

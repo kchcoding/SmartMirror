@@ -8,15 +8,18 @@ LLM 은 이 결과를 받아 '말로 설명/보조'하는 역할 (services/llm.p
     3 보통 (맨투맨, 니트, 청바지, 자켓)   4 두꺼움 (기모, 코트)   5 매우 두꺼움 (패딩)
 """
 import datetime as dt
+import heapq
 import itertools
 import random
 
 from ..config import settings
 from ..database import list_clothes
+from ..utils import local_today
 
 NEUTRALS = {"검정", "흰색", "회색", "네이비", "베이지"}
 
 # (체감온도 하한, 상의 목표 두께, 하의 목표 두께, 아우터 목표 두께 / 0이면 불필요)
+# 위에서부터 훑어서 처음 조건에 맞는 줄을 쓴다. 마지막 줄(-100)이 '그 외 모두'.
 TEMP_TABLE = [
     (28, 1, 1, 0),
     (23, 1, 2, 0),
@@ -30,10 +33,8 @@ TEMP_TABLE = [
 
 
 def target_warmth(feels_like: float) -> dict:
-    for min_temp, top, bottom, outer in TEMP_TABLE:
-        if feels_like >= min_temp:
-            return {"top": top, "bottom": bottom, "outer": outer}
-    raise ValueError("unreachable")
+    _, top, bottom, outer = next((row for row in TEMP_TABLE if feels_like >= row[0]), TEMP_TABLE[-1])
+    return {"top": top, "bottom": bottom, "outer": outer}
 
 
 def color_score(a: dict, b: dict) -> float:
@@ -75,8 +76,18 @@ def _score(top, bottom, outer, target, rainy) -> tuple[float, list[str]]:
     return score, reasons
 
 
-def recommend(weather: dict, today: dt.date | None = None, top_n: int = 3, clothes: list[dict] | None = None) -> dict:
-    clothes = clothes if clothes is not None else list_clothes()
+def recommend(
+    weather: dict,
+    today: dt.date | None = None,
+    top_n: int = 3,
+    clothes: list[dict] | None = None,
+) -> dict:
+    """체감온도·비 예보에 맞는 코디 후보 top_n 개를 점수순으로 돌려준다.
+
+    clothes 를 직접 넘기면 DB 를 건드리지 않는다. (테스트용)
+    """
+    today = today or local_today()
+    clothes = list_clothes() if clothes is None else clothes
     tops = [c for c in clothes if c["category"] == "top"]
     bottoms = [c for c in clothes if c["category"] == "bottom"]
     outers = [c for c in clothes if c["category"] == "outer"]
@@ -90,16 +101,17 @@ def recommend(weather: dict, today: dt.date | None = None, top_n: int = 3, cloth
         return base
 
     rainy = weather.get("rain_prob_max", 0) >= settings.rain_prob_threshold or weather.get("precipitation", 0) > 0
-    rng = random.Random((today or dt.date.today()).toordinal())  # 같은 날엔 같은 결과, 날마다 조금씩 다르게
+    rng = random.Random(today.toordinal())  # 같은 날엔 같은 결과, 날마다 조금씩 다르게
 
     scored = []
     for top, bottom, outer in itertools.product(tops, bottoms, outers or [None]):
         s, reasons = _score(top, bottom, outer, target, rainy)
         scored.append((s + rng.uniform(0, 0.5), top, bottom, outer, reasons))
-    scored.sort(key=lambda x: x[0], reverse=True)
 
+    # 전체를 정렬하지 않고 상위 top_n 개만 뽑는다 (옷이 많아도 빠름)
+    best = heapq.nlargest(top_n, scored, key=lambda x: x[0])
     base["candidates"] = [
         {"top": t, "bottom": b, "outer": o, "score": round(s, 2), "reasons": r[:3] or ["무난한 조합이에요"]}
-        for s, t, b, o, r in scored[:top_n]
+        for s, t, b, o, r in best
     ]
     return base

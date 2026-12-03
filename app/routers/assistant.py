@@ -15,7 +15,8 @@ class ChatIn(BaseModel):
 
 @router.get("/briefing")
 def briefing(refresh: bool = False):
-    return llm_service.briefing(llm_view(build_context()), force=refresh)
+    # 캐시가 살아 있으면 날씨/캘린더를 다시 모으지 않도록, 필요할 때만 만드는 함수로 넘긴다
+    return llm_service.briefing(lambda: llm_view(build_context()), force=refresh)
 
 
 @router.post("/assistant/chat")

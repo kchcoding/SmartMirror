@@ -8,6 +8,7 @@ OpenCV 가 없으면 원본을 그대로 쓴다. (시착 기능만 못 씀)
 import uuid
 
 from ..database import WARDROBE_DIR, add_clothing, delete_clothing
+from ..utils import log
 
 CATEGORIES = {"top", "bottom", "outer"}
 ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".webp"}
@@ -27,12 +28,11 @@ def save_upload(name: str, category: str, color: str, warmth: int, waterproof: b
     original = f"{uid}{ext}"
     (WARDROBE_DIR / original).write_bytes(content)
 
-    cutout = None
+    cutout = f"{uid}_cutout.png"
     try:
-        cutout = f"{uid}_cutout.png"
         _make_cutout(WARDROBE_DIR / original, WARDROBE_DIR / cutout)
     except Exception as e:  # noqa: BLE001  (cv2 미설치, 이미지 깨짐 등)
-        print(f"[wardrobe] 누끼 생성 실패, 원본 사용: {e}")
+        log.warning("누끼 생성 실패, 원본 사용: %s", e)
         cutout = None
 
     return add_clothing(name.strip(), category, color, max(1, min(5, warmth)), waterproof, original, cutout)

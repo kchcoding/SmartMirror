@@ -9,13 +9,11 @@ ICS_URL 이 비어 있으면 데모 일정을 보여줍니다.
 import datetime as dt
 from zoneinfo import ZoneInfo
 
-import httpx
-
 from ..config import settings
-from ..utils import ttl_cache
+from ..utils import http, ttl_cache
 
 DEMO_EVENTS = [
-    {"title": "임베디드시스템 팀 회의", "start": "14:00", "end": "15:00", "location": "S06-604", "all_day": False},
+    {"title": "임베디드시스템 조 회의", "start": "14:00", "end": "15:00", "location": "S06-0604", "all_day": False},
     {"title": "딥러닝 과제 제출", "start": "23:59", "end": "23:59", "location": "", "all_day": False},
 ]
 
@@ -37,7 +35,7 @@ def _fetch_ics_events() -> list[dict]:
     import recurring_ical_events
 
     tz = ZoneInfo(settings.timezone)
-    resp = httpx.get(settings.ics_url, timeout=15, follow_redirects=True)
+    resp = http.get(settings.ics_url, timeout=15)
     resp.raise_for_status()
     cal = icalendar.Calendar.from_ical(resp.content)
 

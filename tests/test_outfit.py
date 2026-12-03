@@ -32,3 +32,10 @@ def test_rain_prefers_waterproof_outer():
 def test_empty_wardrobe_gives_message():
     res = recommend({"feels_like": 20, "precipitation": 0, "rain_prob_max": 0}, clothes=[])
     assert res["candidates"] == [] and res["message"]
+
+
+def test_returns_at_most_top_n_sorted():
+    clothes = [_c(i, "top", w) for i, w in enumerate([1, 2, 3, 4], 1)] + [_c(9, "bottom", 3)]
+    cands = recommend({"feels_like": 12, "precipitation": 0, "rain_prob_max": 0}, clothes=clothes, top_n=3)["candidates"]
+    assert len(cands) == 3
+    assert [c["score"] for c in cands] == sorted((c["score"] for c in cands), reverse=True)

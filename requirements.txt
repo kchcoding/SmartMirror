@@ -7,5 +7,5 @@ python-multipart>=0.0.9
 icalendar>=5.0
 recurring-ical-events>=2.2
 pyserial>=3.5
-anthropic>=0.40
+openai>=1.60
 pytest>=8.0
