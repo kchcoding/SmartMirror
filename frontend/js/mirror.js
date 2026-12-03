@@ -1,7 +1,6 @@
 // 스마트미러 화면 로직. 프레임워크 없이 순수 JS (빌드 과정 없음).
 // 흐름:  /api/state    를 1분마다  → 위젯 그리기 (날씨/일정/코디/버스/알림)
 //        /api/sensors  를 2초마다  → 사람 감지(PIR)로 화면 ON/OFF, 실내 온습도
-//        /api/briefing 를 30분마다 → 하단 LLM 브리핑
 //        코디 후보는 20초마다 자동으로 넘어간다
 
 const $ = (sel) => document.querySelector(sel);
@@ -18,7 +17,6 @@ const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 const STATE_EVERY_MS = 60_000;
 const SENSORS_EVERY_MS = 2_000;
-const BRIEFING_EVERY_MS = 30 * 60_000;
 const OUTFIT_ROTATE_MS = 20_000;
 
 let state = null;
@@ -80,7 +78,7 @@ function renderIndoor(i) {
     <div class="in-sub">습도 ${esc(i.humidity_label)} · 불쾌지수 ${esc(i.discomfort_label)}</div>`;
 }
 
-// ── 일정 + 할 일 ──
+// ── 오늘 일정 ──
 function renderAgenda() {
 	const events = state.events
 		.map(
@@ -88,17 +86,9 @@ function renderAgenda() {
 				`<div class="row"><span class="when">${esc(e.start)}</span><span>${esc(e.title)}</span></div>`,
 		)
 		.join("");
-	const todos = state.todos
-		.map(
-			(t) =>
-				`<div class="row ${t.done ? "done" : ""}"><span class="when">${t.done ? "✓" : "○"}</span><span>${esc(t.text)}</span></div>`,
-		)
-		.join("");
 	const demo = state.events_source === "demo" ? `<small>(DEMO)</small>` : ""; // ICS_URL 을 아직 설정 안 한 경우
-	$("#agenda").innerHTML = `
-    <h3>오늘 일정${demo}</h3>${events || `<div class="muted">일정이 없어요</div>`}
-    <div class="agenda-gap"></div>
-    <h3>할 일</h3>${todos || `<div class="muted">할 일이 없어요</div>`}`;
+	$("#agenda").innerHTML =
+		`<h3>오늘 일정${demo}</h3>${events || `<div class="muted">일정이 없어요</div>`}`;
 }
 
 // ── 버스 도착 정보 ──
@@ -175,13 +165,18 @@ function applyTryOn(c) {
 	}).catch(() => {});
 }
 
-// ── 시착 카메라 (켜져 있을 때만 표시) ──
+// ── 시착 카메라 (TRYON_ENABLED=true 일 때만 표시. 안 켜지면 이유를 화면에 보여준다) ──
 async function checkTryOn() {
 	try {
 		const s = await (await fetch("/api/tryon/status")).json();
 		const box = $("#tryon");
-		if (s.available && box.hidden) {
-			box.innerHTML = `<img src="/api/tryon/stream" alt="가상 시착">`;
+		if (!s.enabled) return;
+		if (s.available) {
+			if (!box.querySelector("img"))
+				box.innerHTML = `<img src="/api/tryon/stream" alt="가상 시착">`;
+			box.hidden = false;
+		} else {
+			box.innerHTML = `<div class="muted">시착 카메라 대기 중: ${esc(s.error || "준비 중")}</div>`;
 			box.hidden = false;
 		}
 	} catch {
@@ -219,15 +214,6 @@ async function pollSensors() {
 	}
 }
 
-async function loadBriefing() {
-	try {
-		const b = await (await fetch("/api/briefing")).json();
-		$("#briefing").textContent = b.text;
-	} catch {
-		/* 이전 문구 유지 */
-	}
-}
-
 // 코디 후보 자동 넘김 (화면이 꺼진 동안엔 쉰다)
 setInterval(() => {
 	if (asleep || (state?.outfit?.candidates?.length ?? 0) < 2) return;
@@ -237,11 +223,7 @@ setInterval(() => {
 
 tickClock();
 setInterval(tickClock, 1000);
-loadState().then(() => {
-	checkTryOn();
-	loadBriefing();
-});
+loadState().then(checkTryOn);
 setInterval(loadState, STATE_EVERY_MS);
 setInterval(pollSensors, SENSORS_EVERY_MS);
-setInterval(loadBriefing, BRIEFING_EVERY_MS);
-setInterval(checkTryOn, STATE_EVERY_MS);
+setInterval(checkTryOn, 10_000); // 카메라가 늦게 준비돼도 금방 화면에 나오도록

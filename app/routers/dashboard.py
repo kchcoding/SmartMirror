@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api", tags=["dashboard"])
 
 @router.get("/state")
 def get_state():
-    """날씨·대기질·실내환경·일정·할 일·코디·알림을 한 번에 돌려준다."""
+    """날씨·대기질·실내환경·일정·코디·알림·버스를 한 번에 돌려준다."""
     ctx = build_context()
     remember_alerts(ctx["alerts"])
     maybe_notify_arduino(ctx["alerts"], ctx["indoor"]["presence"], sensor_hub)

@@ -1,4 +1,4 @@
-# 기본 서버 (노트북/라즈베리파이 공통)
+# 서버 실행에 필요한 것 (노트북/라즈베리파이 공통)
 fastapi>=0.110
 uvicorn[standard]>=0.29
 pydantic-settings>=2.2
@@ -7,5 +7,3 @@ python-multipart>=0.0.9
 icalendar>=5.0
 recurring-ical-events>=2.2
 pyserial>=3.5
-openai>=1.60
-pytest>=8.0

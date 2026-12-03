@@ -9,6 +9,7 @@
 한계: 옷을 '늘려 붙이는' 2D 합성이라 팔 움직임/주름/
 입체감은 표현하지 못한다. 진짜 가상 피팅(diffusion 기반)은 라즈베리파이에서 불가능.
 """
+import sys
 import threading
 import time
 
@@ -30,7 +31,7 @@ class TryOnEngine:
         self._jpeg: bytes | None = None
         self._frame_no = 0          # 새 프레임이 만들어질 때마다 1씩 증가
         self._last_request = 0.0
-        self._garments: dict[str, object] = {}
+        self._garments: dict[tuple, object] = {}   # (종류, 옷 id) → 누끼 이미지
 
     # ── 외부 인터페이스 ──
     def start(self) -> None:
@@ -57,35 +58,63 @@ class TryOnEngine:
             time.sleep(0.04)
 
     # ── 내부 루프 ──
+    def _open_camera(self, cv2):
+        """카메라를 연다. 리눅스(라즈베리파이)에서는 V4L2 를 명시하고, 실패하면 기본 백엔드로 한 번 더."""
+        backends = [cv2.CAP_V4L2, cv2.CAP_ANY] if sys.platform.startswith("linux") else [cv2.CAP_ANY]
+        for backend in backends:
+            cap = cv2.VideoCapture(settings.camera_index, backend)
+            if cap.isOpened():
+                cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))  # USB 웹캠은 MJPG 가 더 빠르고 안정적
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)   # 라즈베리파이 성능을 위해 640x480
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                return cap
+            cap.release()
+        return None
+
     def _loop(self) -> None:
         try:
             import cv2
             import mediapipe as mp
-        except ImportError as e:
-            self.error = f"비전 라이브러리 미설치: pip install -r requirements-vision.txt ({e})"
-            log.warning(self.error)
+
+            pose = mp.solutions.pose.Pose(model_complexity=0, min_detection_confidence=0.5, min_tracking_confidence=0.5)
+        except Exception as e:  # noqa: BLE001  (미설치뿐 아니라 mediapipe 버전 불일치 등 어떤 에러든 화면에 보이게)
+            hint = ("mediapipe 버전이 맞지 않아요. Python 3.11 가상환경에서 pip install mediapipe==0.10.14"
+                    if isinstance(e, AttributeError) else "pip install -r requirements-vision.txt")
+            self.error = f"비전 라이브러리 오류 → {hint} ({type(e).__name__}: {e})"
+            log.exception(self.error)
             return
 
-        cap = cv2.VideoCapture(settings.camera_index)
-        if not cap.isOpened():
-            self.error = "카메라를 열 수 없어요 (CAMERA_INDEX 확인)"
-            log.warning(self.error)
-            return
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)   # 라즈베리파이 성능을 위해 640x480
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        while True:                       # 카메라가 빠졌다 꽂혀도 서버 재시작 없이 복구되도록 계속 재시도
+            cap = self._open_camera(cv2)
+            if cap is None:
+                self.available = False
+                self.error = (f"카메라를 열 수 없어요 (CAMERA_INDEX={settings.camera_index}). "
+                              "라즈베리파이 카메라 모듈(CSI)은 지원하지 않고 USB 웹캠만 됩니다. "
+                              "python scripts/check_camera.py 로 확인하세요")
+                log.warning(self.error)
+                time.sleep(5)
+                continue
+            self.available, self.error = True, None
+            log.info("시착 엔진 준비 완료 (카메라 %s)", settings.camera_index)
+            self._run_frames(cv2, cap, pose)
+            cap.release()
 
-        pose = mp.solutions.pose.Pose(model_complexity=0, min_detection_confidence=0.5, min_tracking_confidence=0.5)
-        self.available = True
-        log.info("시착 엔진 준비 완료")
-
+    def _run_frames(self, cv2, cap, pose) -> None:
+        failures = 0
         while True:
             if time.time() - self._last_request > 5:  # 보는 사람이 없으면 쉰다 (CPU 절약)
                 time.sleep(0.2)
                 continue
             ok, frame = cap.read()
             if not ok:
+                failures += 1
+                if failures > 30:         # 연속 실패 → 카메라가 끊긴 것으로 보고 다시 열기
+                    self.available, self.error = False, "카메라 프레임을 읽지 못해 다시 연결 중이에요"
+                    log.warning(self.error)
+                    return
                 time.sleep(0.1)
                 continue
+            failures = 0
             frame = cv2.flip(frame, 1)
             result = pose.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
             if result.pose_landmarks:
@@ -102,14 +131,14 @@ class TryOnEngine:
         clothing_id = self.selection.get(category)
         if not clothing_id:
             return None
-        item = get_clothing(clothing_id)
-        if not item or not item["cutout"]:
-            return None
-        key = item["cutout"]
-        if key not in self._garments:
-            img = cv2.imread(str(WARDROBE_DIR / key), cv2.IMREAD_UNCHANGED)
-            if img is not None and img.shape[2] == 3:
-                img = cv2.cvtColor(img, cv2.COLOR_BGR2BGRA)
+        key = (category, clothing_id)
+        if key not in self._garments:     # 프레임마다 DB/디스크를 읽지 않도록 옷당 한 번만 불러온다
+            item = get_clothing(clothing_id)
+            img = None
+            if item and item["cutout"]:
+                img = cv2.imread(str(WARDROBE_DIR / item["cutout"]), cv2.IMREAD_UNCHANGED)
+                if img is not None and img.ndim == 3 and img.shape[2] == 3:
+                    img = cv2.cvtColor(img, cv2.COLOR_BGR2BGRA)
             self._garments[key] = img
         return self._garments[key]
 

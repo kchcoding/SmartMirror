@@ -38,12 +38,6 @@ class Settings(BaseSettings):
     # 캘린더
     ics_url: str = ""
 
-    # LLM: OpenAI 호환 API 면 무엇이든 가능 (기본값: Google Gemini)
-    llm_api_key: str = ""
-    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
-    llm_model: str = "gemini-3.8-flash"
-    llm_reasoning_effort: str = "low"  # Gemini 3 는 추론을 끌 수 없어서 low 로 짧게. 에러 나면 비워두기
-
     # 시착
     tryon_enabled: bool = False
     camera_index: int = 0

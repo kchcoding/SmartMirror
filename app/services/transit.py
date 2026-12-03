@@ -85,7 +85,7 @@ def normalize_arrivals(rows: list[dict]) -> list[dict]:
     return out
 
 
-@ttl_cache(30)  # 30초 캐시 (개발계정 하루 10,000회 제한 고려)
+@ttl_cache(30)  # 30초 캐시
 def get_arrivals() -> dict:
     if not settings.data_go_kr_key:
         return {"error": "공공데이터포털 키(DATA_GO_KR_KEY)를 설정하면 버스 도착 정보가 표시돼요"}
