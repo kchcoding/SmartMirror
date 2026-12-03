@@ -46,3 +46,13 @@ def test_arduino_notified_once_per_rain():
     alerts.maybe_notify_arduino([], presence=True, hub=hub)      # 비 예보 해제 → 초기화
     alerts.maybe_notify_arduino(rain, presence=True, hub=hub)
     assert hub.sent == ["ALERT", "ALERT"]
+
+
+def test_rearms_after_person_leaves():
+    """외출 후 돌아와 다시 미러 앞에 서면(같은 비 예보라도) 한 번 더 알려준다."""
+    hub, rain = FakeHub(), [{"id": "umbrella"}]
+    alerts._umbrella_notified = False
+    alerts.maybe_notify_arduino(rain, presence=True, hub=hub)
+    alerts.maybe_notify_arduino(rain, presence=False, hub=hub)   # 자리 비움 → 초기화
+    alerts.maybe_notify_arduino(rain, presence=True, hub=hub)
+    assert hub.sent == ["ALERT", "ALERT"]

@@ -9,6 +9,7 @@ from .alerts import build_alerts
 from .calendar_service import today_events
 from .outfit import recommend
 from .sensors import sensor_hub
+from .transit import get_arrivals
 from .weather import get_air_quality, get_weather
 
 WEEKDAYS = "월화수목금토일"
@@ -20,7 +21,6 @@ def build_context() -> dict:
     air = safe(get_air_quality)
     indoor = sensor_hub.snapshot()
     calendar = safe(today_events) or {"source": "error", "events": []}
-    outfit = safe(lambda: recommend(weather)) if weather else None
     return {
         "weather": weather,
         "air": air,
@@ -28,8 +28,9 @@ def build_context() -> dict:
         "events": calendar["events"],
         "events_source": calendar["source"],
         "todos": list_todos(),
-        "outfit": outfit,
+        "outfit": safe(lambda: recommend(weather)) if weather else None,
         "alerts": build_alerts(weather, air, indoor),
+        "transit": safe(get_arrivals),
     }
 
 
@@ -55,4 +56,11 @@ def llm_view(ctx: dict) -> dict:
             for c in list_clothes()[:60]
         ],
         "alerts": [a["message"] for a in ctx["alerts"]],
+        "bus": _bus_view(ctx.get("transit")),
     }
+
+
+def _bus_view(transit: dict | None) -> list | None:
+    if not transit or "arrivals" not in transit:
+        return None
+    return [{"line": a["line"], "minutes": a["min1"], "stops_left": a["station1"]} for a in transit["arrivals"][:3]]

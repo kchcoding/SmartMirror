@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import BASE_DIR
 from .database import WARDROBE_DIR, init_db
-from .routers import assistant, dashboard, todos, tryon, wardrobe
+from .routers import assistant, dashboard, sensors, todos, transit, tryon, wardrobe
 from .services.sensors import sensor_hub
 from .services.tryon import tryon_engine
 
@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Smart Mirror", lifespan=lifespan)
 
-for r in (dashboard, wardrobe, todos, tryon, assistant):
+for r in (dashboard, sensors, wardrobe, todos, transit, tryon, assistant):
     app.include_router(r.router)
 
 # 순서 중요: 구체적인 경로를 먼저, 전체("/")는 마지막에

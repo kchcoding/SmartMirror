@@ -2,6 +2,8 @@
 
 build_alerts() 는 순수 함수라서 테스트하기 쉽다. (tests/test_alerts.py 참고)
 """
+import threading
+
 from ..config import settings
 
 
@@ -56,15 +58,32 @@ def build_alerts(weather: dict | None, air: dict | None, indoor: dict | None) ->
 
 # ── 아두이노 버저/LED 알림 (같은 비 예보로 계속 울리지 않도록 상태를 기억) ──
 _umbrella_notified = False
+_latest_alerts: list[dict] = []
+_notify_lock = threading.Lock()   # 센서 폴링 요청이 동시에 와도 버저가 두 번 울리지 않게
+
+
+def remember_alerts(alerts: list[dict]) -> None:
+    """가장 최근 계산된 알림을 기억해 둔다. (센서 폴링 때마다 날씨 API 를 다시 부르지 않으려고)"""
+    global _latest_alerts
+    _latest_alerts = alerts
+
+
+def latest_alerts() -> list[dict]:
+    return _latest_alerts
 
 
 def maybe_notify_arduino(alerts: list[dict], presence: bool, hub) -> None:
-    """우산 알림이 있고 + 사람이 앞에 있을 때 + 아직 안 울렸으면 1번 울린다."""
+    """우산 알림이 있고 + 사람이 앞에 있을 때(PIR) + 아직 안 울렸으면 1번 울린다.
+
+    비 예보가 사라지거나, 사람이 자리를 떠나면(=다음에 다시 올 때를 위해) 초기화한다.
+    그래서 같은 날이라도 '외출했다가 돌아와서 다시 미러 앞에 서면' 한 번 더 알려준다.
+    """
     global _umbrella_notified
     has_umbrella = any(a["id"] == "umbrella" for a in alerts)
-    if not has_umbrella:
-        _umbrella_notified = False  # 비 예보가 사라지면 다음 비를 위해 초기화
-        return
-    if presence and not _umbrella_notified:
-        hub.send("ALERT")
-        _umbrella_notified = True
+    with _notify_lock:
+        if not has_umbrella or not presence:
+            _umbrella_notified = False
+            return
+        if not _umbrella_notified:
+            hub.send("ALERT")
+            _umbrella_notified = True

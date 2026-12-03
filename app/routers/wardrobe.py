@@ -1,5 +1,6 @@
 """옷장 관리 API (폰에서 사진 업로드)."""
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from ..database import list_clothes
 from ..services import wardrobe as wardrobe_service
@@ -23,7 +24,10 @@ async def upload_clothing(
 ):
     content = await image.read()
     try:
-        new_id = wardrobe_service.save_upload(name, category, color, warmth, waterproof, image.filename or "", content)
+        # 배경 제거(GrabCut)는 몇 초 걸리는 CPU 작업이라, 스레드에서 돌려 서버 전체가 멈추지 않게 한다
+        new_id = await run_in_threadpool(
+            wardrobe_service.save_upload, name, category, color, warmth, waterproof, image.filename or "", content
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return {"id": new_id}

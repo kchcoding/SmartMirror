@@ -1,8 +1,8 @@
 """아두이노 센서 허브.
 
-아두이노가 USB 시리얼로 2초마다 보내는 JSON 한 줄을 읽어서 최신값을 들고 있는다.
-    {"t": 23.0, "h": 45.0, "d": 87}     # d = 가장 가까웠던 거리(cm), 없으면 생략
-반대로 라즈베리파이 → 아두이노 명령도 보낼 수 있다. (예: "ALERT" → 버저+LED)
+아두이노가 USB 시리얼로 2초마다 보내는 JSON 한 줄을 읽어서 최신값을 보관한다.
+    {"t": 23.0, "h": 45.0, "pir": 1}   온도, 습도, PIR(최근 움직임이 있었는지)
+반대로 라즈베리파이 → 아두이노 명령도 보낼 수 있다. (예: "ALERT" → 수동 버저 + LED)
 
 SENSOR_MODE=mock 이면 아두이노 없이도 가짜 데이터가 나온다. (노트북 개발용)
 """
@@ -39,6 +39,10 @@ def humidity_label(h: float) -> str:
     return "쾌적"
 
 
+def _valid(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and not math.isnan(x)
+
+
 class SensorHub:
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -58,10 +62,10 @@ class SensorHub:
     def snapshot(self) -> dict:
         with self._lock:
             temp, hum = self._temp, self._humidity
-            online = time.time() - self._last_update < 10
-            presence = time.time() - self._last_motion < settings.presence_timeout_sec
+            now = time.time()
+            online = now - self._last_update < 10
+            presence = now - self._last_motion < settings.presence_timeout_sec
         data = {"temp": temp, "humidity": hum, "online": online, "presence": presence, "mode": settings.sensor_mode}
-        # DHT11 은 오차가 크므로(온도 ±2°C, 습도 ±5%) 화면에는 반올림해서 보여주는 걸 권장
         if temp is not None and hum is not None:
             di = discomfort_index(temp, hum)
             data.update(
@@ -107,17 +111,16 @@ class SensorHub:
             data = json.loads(line)
         except json.JSONDecodeError:
             return  # 부팅 메시지 등 JSON 아닌 줄은 무시
+        if not isinstance(data, dict):
+            return
         now = time.time()
         with self._lock:
             t, h = data.get("t"), data.get("h")
-            if isinstance(t, (int, float)) and not math.isnan(t):
+            if _valid(t):
                 self._temp = round(float(t), 1)
-            if isinstance(h, (int, float)) and not math.isnan(h):
+            if _valid(h):
                 self._humidity = round(float(h), 1)
-            d = data.get("d")
-            if isinstance(d, (int, float)) and 0 < d <= settings.presence_distance_cm:
-                self._last_motion = now   # 초음파: 가까이 사람이 있음
-            if data.get("pir") == 1:      # (PIR 센서를 쓰는 경우 하위 호환)
+            if data.get("pir") == 1:      # PIR(HC-SR501): 움직임 감지 → 사람이 앞에 있음
                 self._last_motion = now
             self._last_update = now
 

@@ -12,10 +12,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
 
-    # 위치
-    latitude: float = 35.115446
-    longitude: float = 128.967669
-    city_name: str = "부산"
+    # 위치 (기본값: 동아대 승학캠퍼스 부근)
+    latitude: float = 35.1153
+    longitude: float = 128.9681
+    city_name: str = "사하구"
     timezone: str = "Asia/Seoul"
 
     # 우산 알림
@@ -26,15 +26,23 @@ class Settings(BaseSettings):
     sensor_mode: str = "mock"          # mock | serial
     serial_port: str = "/dev/ttyACM0"
     serial_baud: int = 9600
-    presence_distance_cm: int = 120    # 초음파 거리가 이 값 이하면 '거울 앞에 사람 있음'
-    presence_timeout_sec: int = 30     # 이 시간 동안 감지 없으면 '자리 비움' (화면 꺼짐)
+    presence_timeout_sec: int = 120    # PIR 감지가 이 시간 동안 없으면 '자리 비움' (화면 꺼짐)
+
+    # 버스 (부산 BIMS, 공공데이터포털 인증키 'Decoding' 키 사용)
+    data_go_kr_key: str = ""
+    bus_stop_name: str = "동아대입구"
+    bus_stop_arsno: str = ""           # 방면이 정해진 정류소 번호(5자리). 비우면 이름으로 검색
+    bus_direction_label: str = "하단역 방면"
+    bus_route_filter: str = ""         # 보고 싶은 노선만 (예: "58,1001"). 비우면 전체
 
     # 캘린더
     ics_url: str = ""
 
-    # LLM
-    anthropic_api_key: str = ""
-    llm_model: str = "claude-haiku-5-5"
+    # LLM: OpenAI 호환 API 면 무엇이든 가능 (기본값: Google Gemini)
+    llm_api_key: str = ""
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    llm_model: str = "gemini-3.8-flash"
+    llm_reasoning_effort: str = "low"  # Gemini 3 는 추론을 끌 수 없어서 low 로 짧게. 에러 나면 비워두기
 
     # 시착
     tryon_enabled: bool = False

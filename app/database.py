@@ -25,6 +25,8 @@ def get_conn():
 def init_db() -> None:
     WARDROBE_DIR.mkdir(parents=True, exist_ok=True)
     with get_conn() as conn:
+        # WAL: 여러 요청(스레드)이 동시에 읽고 써도 'database is locked' 가 잘 나지 않는다
+        conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS clothes (
